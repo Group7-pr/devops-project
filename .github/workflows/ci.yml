@@ -36,6 +36,12 @@ jobs:
       - name: Validate Docker Compose
         run: docker compose config -q
 
+      - name: Check monitoring Playbook
+        run: ansible-playbook -i remote-server, monitoring.yml --syntax-check
+
+      - name: Validate monitoring Docker Compose
+        run: docker compose -f monitoring/docker-compose.yml config -q
+
   build-test:
     needs: validate
     runs-on: ubuntu-latest
@@ -85,3 +91,22 @@ jobs:
           curl --fail --retry 5 --retry-delay 3 \
             http://192.168.56.106:8080
 
+      - name: Deploy monitoring using Ansible
+        env:
+          ANSIBLE_BECOME_PASSWORD: ${{ secrets.ANSIBLE_BECOME_PASSWORD }}
+        run: |
+          test -n "$ANSIBLE_BECOME_PASSWORD" || { echo "Secret is missing"; exit 1; }
+          ansible-playbook \
+            -i "$HOME/devops-project/inventory.ini" \
+            monitoring.yml \
+            -e '{"ansible_become_password":"{{ lookup(\"env\", \"ANSIBLE_BECOME_PASSWORD\") }}"}'
+
+      - name: Verify Prometheus
+        run: |
+          curl --fail --retry 5 --retry-delay 3 \
+            http://192.168.56.106:9090/-/ready
+
+      - name: Verify Grafana
+        run: |
+          curl --fail --retry 5 --retry-delay 3 \
+            http://192.168.56.106:3000/api/health

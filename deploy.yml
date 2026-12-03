@@ -1,0 +1,81 @@
+---
+- name: Automated Linux server configuration
+  hosts: remote-server
+  become: true
+
+  tasks:
+    - name: Update package cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create DevOps user
+      ansible.builtin.user:
+        name: devopsuser
+        shell: /bin/bash
+        create_home: true
+        state: present
+
+    - name: Install Docker and Docker Compose
+      ansible.builtin.apt:
+        name:
+          - docker.io
+          - docker-compose-v2
+        state: present
+
+    - name: Start and enable Docker
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Check Docker version
+      ansible.builtin.command: docker --version
+      register: docker_version
+      changed_when: false
+
+    - name: Display Docker version
+      ansible.builtin.debug:
+        msg: "{{ docker_version.stdout }}"
+
+    - name: Create application directory
+      ansible.builtin.file:
+        path: /opt/devops-app/files
+        state: directory
+        mode: '0755'
+
+    - name: Copy Dockerfile
+      ansible.builtin.copy:
+        src: Dockerfile
+        dest: /opt/devops-app/Dockerfile
+        mode: '0644'
+
+    - name: Copy Docker Compose file
+      ansible.builtin.copy:
+        src: docker-compose.yml
+        dest: /opt/devops-app/docker-compose.yml
+        mode: '0644'
+
+    - name: Copy HTML application
+      ansible.builtin.copy:
+        src: files/index.html
+        dest: /opt/devops-app/files/index.html
+        mode: '0644'
+
+    - name: Build and start Docker container
+      ansible.builtin.command:
+        cmd: docker compose up -d --build
+        chdir: /opt/devops-app
+
+    - name: Verify website availability
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080
+        status_code: 200
+      register: website_status
+      retries: 10
+      delay: 3
+      until: website_status.status == 200
+
+    - name: Display HTTP status
+      ansible.builtin.debug:
+        msg: "Website HTTP status: {{ website_status.status }}"

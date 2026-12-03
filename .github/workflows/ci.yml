@@ -1,17 +1,19 @@
-name: Ansible CI
+name: DevOps CI/CD
 
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    branches: [main, full-devops]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   validate:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Chechout repository
         uses: actions/checkout@v4
 
       - name: Set up Python
@@ -22,11 +24,89 @@ jobs:
       - name: Install Ansible
         run: pip install ansible-core
 
-      - name: Check inventory
-        run: ansible-inventory -i inventory.ini --list
-
-      - name: Check Playbook syntax
+      - name: Check original Playbook
         run: ansible-playbook -i inventory.ini playbook.yml --syntax-check
+
+      - name: Check deployment Playbook
+        run: ansible-playbook -i remote-server, deploy.yml --syntax-check
 
       - name: Check HTML file
         run: test -s files/index.html
+
+      - name: Validate Docker Compose
+        run: docker compose config -q
+
+      - name: Check monitoring Playbook
+        run: ansible-playbook -i remote-server, monitoring.yml --syntax-check
+
+      - name: Validate monitoring Docker Compose
+        run: docker compose -f monitoring/docker-compose.yml config -q
+
+  build-test:
+    needs: validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t devops-web:1.0 .
+
+      - name: Start test container
+        run: docker run -d --name devops-test -p 8080:80 devops-web:1.0
+
+      - name: Test website availability
+        run: |
+          curl -fsS http://localhost:8080 | grep -q "DevOps Automation Project"
+
+      - name: Display container status
+        run: docker ps
+
+      - name: Remove test container
+        if: always()
+        run: docker rm -f devops-test || true
+
+  deploy:
+    needs: build-test
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/full-devops'
+    runs-on: [self-hosted, Linux, X64, devops-lab]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy application using Ansible
+        env:
+          ANSIBLE_BECOME_PASSWORD: ${{ secrets.ANSIBLE_BECOME_PASSWORD }}
+        run: |
+          test -n "$ANSIBLE_BECOME_PASSWORD" || { echo "Secret is missing"; exit1; }
+          ansible-playbook \
+            -i "$HOME/devops-project/inventory.ini" \
+            deploy.yml \
+            -e '{"ansible_become_password":"{{ lookup(\"env\", \"ANSIBLE_BECOME_PASSWORD\") }}"}'
+
+      - name: Verify deployed website
+        run: |
+          curl --fail --retry 5 --retry-delay 3 \
+            http://192.168.56.106:8080
+
+      - name: Deploy monitoring using Ansible
+        env:
+          ANSIBLE_BECOME_PASSWORD: ${{ secrets.ANSIBLE_BECOME_PASSWORD }}
+        run: |
+          test -n "$ANSIBLE_BECOME_PASSWORD" || { echo "Secret is missing"; exit 1; }
+          ansible-playbook \
+            -i "$HOME/devops-project/inventory.ini" \
+            monitoring.yml \
+            -e '{"ansible_become_password":"{{ lookup(\"env\", \"ANSIBLE_BECOME_PASSWORD\") }}"}'
+
+      - name: Verify Prometheus
+        run: |
+          curl --fail --retry 5 --retry-delay 3 \
+            http://192.168.56.106:9090/-/ready
+
+      - name: Verify Grafana
+        run: |
+          curl --fail --retry 5 --retry-delay 3 \
+            http://192.168.56.106:3000/api/health

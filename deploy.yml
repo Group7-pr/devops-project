@@ -62,6 +62,12 @@
         dest: /opt/devops-app/files/index.html
         mode: '0644'
 
+    - name: Copy Nginx status configuration
+      ansible.builtin.copy:
+        src: files/nginx-status.conf
+        dest: /opt/devops-app/files/nginx-status.conf
+        mode: '0644'
+
     - name: Build and start Docker container
       ansible.builtin.command:
         cmd: docker compose up -d --build

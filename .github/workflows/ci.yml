@@ -2,7 +2,7 @@ name: DevOps CI/CD
 
 on:
   push:
-    branches: [full-devops]
+    branches: [main, full-devops]
   workflow_dispatch:
 
 permissions:
@@ -69,7 +69,7 @@ jobs:
 
   deploy:
     needs: build-test
-    if: github.ref == 'refs/heads/full-devops'
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/full-devops'
     runs-on: [self-hosted, Linux, X64, devops-lab]
 
     steps:

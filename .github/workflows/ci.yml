@@ -74,9 +74,11 @@ jobs:
         env:
           ANSIBLE_BECOME_PASSWORD: ${{ secrets.ANSIBLE_BECOME_PASSWORD }}
         run: |
+          test -n "$ANSIBLE_BECOME_PASSWORD" || { echo "Secret is missing"; exit1; }
           ansible-playbook \
             -i "$HOME/devops-project/inventory.ini" \
-            deploy.yml
+            deploy.yml \
+            -e '{"ansible_become_password":"{{ lookup(\"env\", \"ANSIBLE_BECOME_PASSWORD\") }}"}'
 
       - name: Verify deployed website
         run: |

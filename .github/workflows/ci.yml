@@ -58,7 +58,11 @@ jobs:
 
       - name: Test website availability
         run: |
-          curl -fsS http://localhost:8080 | grep -q "DevOps Automation Project"
+          curl -fsS --retry 10 --retry-delay 3 --retry-all-errors http://localhost:8080 | grep -q "DevOps Automation Project"
+
+      - name: Display container logs on failure
+        if: failure()
+        run: docker logs devops-test
 
       - name: Display container status
         run: docker ps

@@ -1,17 +1,19 @@
-name: Ansible CI
+name: DevOps CI/CD
 
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    branches: [full-devops]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   validate:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Chechout repository
         uses: actions/checkout@v4
 
       - name: Set up Python
@@ -22,11 +24,39 @@ jobs:
       - name: Install Ansible
         run: pip install ansible-core
 
-      - name: Check inventory
-        run: ansible-inventory -i inventory.ini --list
-
-      - name: Check Playbook syntax
+      - name: Check original Playbook
         run: ansible-playbook -i inventory.ini playbook.yml --syntax-check
+
+      - name: Check deployment Playbook
+        run: ansible-playbook -i remote-server, deploy.yml --syntax-check
 
       - name: Check HTML file
         run: test -s files/index.html
+
+      - name: Validate Docker Compose
+        run: docker compose config -q
+
+  build-test:
+    needs: validate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t devops-web:1.0 .
+
+      - name: Start test container
+        run: docker run -d --name devops-test -p 8080:80 devops-web:1.0
+
+      - name: Test website availability
+        run: |
+          curl -fsS http://localhost:8080 | grep -q "DevOps Automation Project"
+
+      - name: Display container status
+        run: docker ps
+
+      - name: Remove test container
+        if: always()
+        run: docker rm -f devops-test || true
